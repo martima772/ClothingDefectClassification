@@ -1,0 +1,7 @@
+##REQUIREMENTS
+version torch 2.1.0
+version torchvision 0.16.0
+numpy
+matplotlib
+opencv-python
+Pillow

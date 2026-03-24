@@ -1,0 +1,20 @@
+# Python: compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Models weights (molto pesanti, meglio non caricarli su Git)
+*.pth
+*.pt
+
+# Local datasets (se presenti, meglio non caricarli su Git)
+DataSet_1/
+
+# System files and IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+venv/
+runs/
+.ipynb_checkpoints/
