@@ -7,19 +7,19 @@ import matplotlib.pyplot as plt
 import time
 import os
 
-# se c'è una GPU CUDA disponibile la usa, altrimenti usa la CPU
+# If a CUDA GPU is available it will be used, otherwise it uses the CPU
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Using device: {device}")
 
-# Percorso alla cartella del dataset
+# Path to the dataset folder
 data_dir = 'DataSet_1'
 
-# Trasformazioni da applicare alle immagini per train e val
+# Transformations to apply to images for train and val
 data_transforms = {
     'train': transforms.Compose([
-        transforms.Resize((128, 128)),   # Ridimensiona immagine a 128x128 px
-        transforms.ToTensor(),            # Converte immagine in tensore PyTorch
-        transforms.Normalize([0.5], [0.5]) # Normalizza i pixel (mean=0.5, std=0.5) — attenzione, solo 1 canale?
+        transforms.Resize((128, 128)),     # Resize image to 128x128 px
+        transforms.ToTensor(),             # Convert image to PyTorch tensor
+        transforms.Normalize([0.5], [0.5]) # Normalize pixels (mean=0.5, std=0.5) 
     ]),
     'val': transforms.Compose([
         transforms.Resize((128, 128)),
@@ -28,103 +28,106 @@ data_transforms = {
     ]),
 }
 
-# Crea dataset per train e val usando ImageFolder 
+# Create dataset for train and val using ImageFolder 
 image_datasets = {
     x: datasets.ImageFolder(os.path.join(data_dir, x), data_transforms[x])
     for x in ['train', 'val']
 }
 
-# Crea DataLoader per iterare sui dati
+# Create DataLoader to iterate over the data
 dataloaders = {
-     #si possono aumentare i numeri di batch_size e num_workers ma l'esecuzione rallenterebbe molto
+     # batch_size and num_workers can be increased but execution would slow down significantly
     x: DataLoader(image_datasets[x], batch_size=32, shuffle=(x == 'train'), num_workers=0)  
     for x in ['train', 'val']
 }
 
-# Ottiene le classi dal dataset di training e conta quante sono
+# Get classes from the training dataset and count how many there are
 class_names = image_datasets['train'].classes
 num_classes = len(class_names)
 
-# Definizione di una CNN semplice 
+# Definition of a simple CNN 
 class SimpleCNN(nn.Module):
     def __init__(self, num_classes):
         super(SimpleCNN, self).__init__()
-        # Blocchi convoluzionali + ReLU + MaxPooling
+       
+        # Convolutional blocks + ReLU + MaxPooling
         self.conv_block = nn.Sequential(
-            nn.Conv2d(3, 32, kernel_size=3, padding=1),  # Conv layer da 3 canali (RGB)
+            nn.Conv2d(3, 32, kernel_size=3, padding=1),  # Conv layer with 3 channels (RGB)
             nn.ReLU(),
-            nn.MaxPool2d(2),  # Riduce dimensioni a metà (64x64)
-            nn.Conv2d(32, 64, kernel_size=3, padding=1), # Conv da 32 a 64 feature maps
+            nn.MaxPool2d(2),                             # Reduces dimensions by half (64x64)
+            nn.Conv2d(32, 64, kernel_size=3, padding=1), # Conv from 32 to 64 feature maps
             nn.ReLU(),
-            nn.MaxPool2d(2),  # Riduce dimensioni a metà (32x32)
+            nn.MaxPool2d(2),  # Reduces dimensions by half (32x32)
         )
-        # Blocchi fully connected per classificazione finale
+        
+        # Fully connected blocks for final classification
         self.fc_block = nn.Sequential(
-            nn.Flatten(),                    # Appiattisce il tensore (64*32*32)
-            nn.Linear(64 * 32 * 32, 128),   # FC con 128 neuroni
+            nn.Flatten(),                    # Flattens the tensor (64*32*32)
+            nn.Linear(64 * 32 * 32, 128),    # FC with 128 neurons
             nn.ReLU(),
-            nn.Linear(128, num_classes)     # FC finale con output pari al numero di classi
+            nn.Linear(128, num_classes)      # Final FC with output equal to the number of classes
         )
 
     def forward(self, x):
-        x = self.conv_block(x)  # Passa l'input nei blocchi convoluzionali
-        x = self.fc_block(x)    # Poi passa l'output nel blocco fully connected
+        x = self.conv_block(x)  # Passes the input through the convolutional blocks
+        x = self.fc_block(x)    # Then passes the output through the fully connected block
         return x
 
-# Inizializza il modello e lo sposta su device (GPU o CPU)
+# Initializes the model and moves it to device (GPU or CPU)
 model = SimpleCNN(num_classes=num_classes).to(device)
 
-# Definisce la funzione di perdita (CrossEntropyLoss per classificazione multi-classe)
+# Defines the loss function (CrossEntropyLoss for multi-class classification)
 criterion = nn.CrossEntropyLoss()
 
-# Ottimizzatore Adam con learning rate 0.001 per aggiornare i pesi
+# Adam optimizer with learning rate 0.001 to update weights
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
-# Funzione per addestrare il modello
+# Function to train the model
 def train_model(model, num_epochs=10):
-    since = time.time()  # Tiene traccia del tempo di inizio addestramento
+    since = time.time()  # Tracks the training start time
 
     for epoch in range(num_epochs):
-        print(f'Epoch {epoch+1}/{num_epochs}\n{"-"*10}')  # Stampa l'epoca corrente
+        print(f'Epoch {epoch+1}/{num_epochs}\n{"-"*10}')  # Prints the current epoch
 
-        for phase in ['train', 'val']:  # Due fasi: training e validazione
-            # Imposta modalità train o eval del modello (importante per dropout, batchnorm, ecc)
+        for phase in ['train', 'val']:  # Two phases: training and validation
+            
+            # Sets model to train or eval mode (important for dropout, batchnorm, etc.)
             model.train() if phase == 'train' else model.eval()
 
             running_loss = 0.0
             running_corrects = 0
 
-            # Itera sui batch di dati della fase corrente
+            # Iterate over the data batches of the current phase
             for inputs, labels in dataloaders[phase]:
-                inputs, labels = inputs.to(device), labels.to(device)  # Sposta dati su device
-                optimizer.zero_grad()  # Azzeramento dei gradienti
+                inputs, labels = inputs.to(device), labels.to(device)  # Moves data to device
+                optimizer.zero_grad()                                  # Resetting gradients
 
-                # Solo in train calcola i gradienti
+                # Calculate gradients only during training
                 with torch.set_grad_enabled(phase == 'train'):
-                    outputs = model(inputs)  # Passa i dati nel modello
-                    _, preds = torch.max(outputs, 1)  # Predizione: indice della classe con max probabilità
-                    loss = criterion(outputs, labels)  # Calcola la perdita
+                    outputs = model(inputs)             # Passes data through the model
+                    _, preds = torch.max(outputs, 1)    # Prediction: index of the class with max probability
+                    loss = criterion(outputs, labels)   # Calculates loss
 
                     if phase == 'train':
                         loss.backward()  
-                        optimizer.step()  # Aggiorna i pesi
+                        optimizer.step()  # Updates weights
 
-                # Accumula loss e numero di predizioni corrette per la fase
+                # Accumulates loss and number of correct predictions for the phase
                 running_loss += loss.item() * inputs.size(0)
                 running_corrects += torch.sum(preds == labels.data)
 
-            # Calcola loss e accuratezza medie per epoca
+            # Calculates average loss and accuracy per epoch
             epoch_loss = running_loss / len(image_datasets[phase])
             epoch_acc = running_corrects.double() / len(image_datasets[phase])
 
             print(f'{phase} Loss: {epoch_loss:.4f} Acc: {epoch_acc:.4f}')
-    time_elapsed = time.time() - since  # Calcola tempo totale di addestramento
+    time_elapsed = time.time() - since  # Calculates total training time
     print(f'\nTraining complete in {time_elapsed // 60:.0f}m {time_elapsed % 60:.0f}s')
 
-# Salva i pesi del modello addestrato su file
+# Saves the trained model weights to file
 torch.save(model.state_dict(), 'cnn_scratch_model.pth') 
 
 if __name__ == '__main__':
     from multiprocessing import freeze_support
-    freeze_support()  # Supporto per multiprocessing su Windows
-    train_model(model, num_epochs=10)  # Avvia l'addestramento
+    freeze_support()  # Multiprocessing support for Windows
+    train_model(model, num_epochs=10)  # Starts training
